@@ -32,7 +32,7 @@ jobs:
       - run: npm run lint
       - run: npm run fmt:check
       - run: npm run build
-      - run: npx vitest run
+      - run: npx vitest run --coverage
       - run: npm run check:deps
       - run: npm run check:pack
 
