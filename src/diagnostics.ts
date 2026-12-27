@@ -141,9 +141,9 @@ function spanLength(nm: NearMiss): number {
       return 3
     case 'atx-missing-space':
       return 1
-    case 'fence-close-too-short':
-      return (nm.detail ?? '```').length - 1
     default:
+      // fence-close-too-short is deliberately not in RULES (READMEs document
+      // nested fences), so it never gets here; everything else is a point
       return 1
   }
 }

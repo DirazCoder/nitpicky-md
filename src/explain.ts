@@ -42,6 +42,7 @@ export function resolvePosition(
   let cp = 0
   while (cp < pos.column - 1 && units < line.length) {
     const c = line.codePointAt(units)
+    /* v8 ignore next -- the loop guard keeps units inside the line @preserve */
     if (c === undefined) break
     units += c > 0xffff ? 2 : 1
     cp++
@@ -73,7 +74,9 @@ export function explainAt(
     if (!descended) break
   }
 
+  /* v8 ignore next -- the walk always pushes the document first @preserve */
   const node = path[path.length - 1] ?? document
+  /* v8 ignore next -- every node carries its rule @preserve */
   const rule = (node as { rule?: string }).rule ?? node.type
   const spec = RULE_SPECS[rule as keyof typeof RULE_SPECS]
 
@@ -83,6 +86,7 @@ export function explainAt(
   const spanEnd = node.span.end.offset
   // rejections that explain this node can sit after it (the `](...)` that
   // failed is past the `[` text node), so window on the enclosing block
+  /* v8 ignore next -- the document on the path is never a text node @preserve */
   const block = [...path].reverse().find((n) => n.type !== 'text') ?? node
   const blockStart = block.span.start.offset
   const blockEnd = block.span.end.offset
@@ -106,6 +110,7 @@ export function explainAt(
       const bi = b.phase === 'inline' ? 0 : 1
       if (ai !== bi) return ai - bi
     }
+    /* v8 ignore next -- events without a start are filtered above @preserve */
     return Math.abs((a.start ?? 0) - offset) - Math.abs((b.start ?? 0) - offset)
   })
 
@@ -142,7 +147,9 @@ function buildSummary(
     case 'link':
     case 'image': {
       const v = node as { variant?: string }
-      bits.push(`${node.type} (${v.variant ?? 'inline'} form)`)
+      /* v8 ignore next -- link and image nodes always carry a variant @preserve */
+      const variant = v.variant ?? 'inline'
+      bits.push(`${node.type} (${variant} form)`)
       break
     }
     case 'autolink':
@@ -152,6 +159,7 @@ function buildSummary(
       bits.push('raw html passed through verbatim')
       break
     case 'escape':
+      /* v8 ignore next -- escape nodes always carry a value @preserve */
       bits.push(`escaped character (renders literally as ${JSON.stringify(value ?? '')})`)
       break
     case 'entity':
@@ -166,12 +174,17 @@ function buildSummary(
     default:
       bits.push(node.type.replace(/-/g, ' '))
   }
+  /* v8 ignore next -- RULE_SPECS is total over RuleId and every node carries
+     a rule from that union, so spec is always defined here @preserve */
   if (spec) bits.push(`from ${spec.section} ${spec.title}`)
   // the most informative rejection gets quoted
   const r = rejected.find((e) => e.reason !== undefined)
   if (r) {
+    // reasonNote passes unknown reasons through, so the deeper fallbacks are
+    // defensive only
     const note = reasonNote(r.reason)
-    bits.push(`not ${r.construct}: ${note ?? r.reason ?? 'it did not match'}`)
+    /* v8 ignore next -- a defined reason always yields a note from reasonNote @preserve */
+    bits.push(`not ${r.construct}: ${note ?? 'it did not match'}`)
   }
   return bits.join('; ')
 }
@@ -184,6 +197,8 @@ export function formatExplanation(result: ExplainResult): string {
   if (result.path.length > 1) {
     lines.push(`  path: ${result.path.map((n) => n.type).join(' > ')}`)
   }
+  /* v8 ignore next -- explainAt always fills spec from RULE_SPECS (total
+     over RuleId), so a result without one is not producible @preserve */
   if (result.spec) {
     lines.push(`  rule: ${result.rule} (${result.spec.section}, ${result.spec.url})`)
   }

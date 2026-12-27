@@ -132,6 +132,7 @@ export function scanListMarker(
   } else if (isDigit(ch)) {
     let i = ns
     let digits = 0
+    /* v8 ignore next -- the loop guard keeps i inside the line @preserve */
     while (i < line.length && isDigit(line[i] ?? '')) {
       start = start * 10 + (line.charCodeAt(i) - 48)
       digits++
@@ -152,6 +153,7 @@ export function scanListMarker(
   let col = column + (afterMarker - ns)
   let spaces = 0
   while (i < line.length) {
+    /* v8 ignore next -- the loop guard keeps i inside the line @preserve */
     const c = line[i] ?? ''
     if (c === ' ') {
       spaces++

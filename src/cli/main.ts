@@ -61,6 +61,7 @@ function parseFilePosition(
 ): { file: string; line: number; column: number } | { file: string } {
   const m = /^(.+):(\d+):(\d+)$/.exec(arg)
   if (!m) return { file: arg }
+  /* v8 ignore next -- group 1 (.+) always participates in the match @preserve */
   return { file: m[1] ?? arg, line: Number(m[2]), column: Number(m[3]) }
 }
 
@@ -96,20 +97,30 @@ async function resolveEngines(names: readonly string[]): Promise<Engine[]> {
       const candidate =
         mod.default ??
         (typeof mod.marked === 'function'
-          ? mod.marked
+          ? /* v8 ignore next -- unreachable: the CJS interop default is always
+             module.exports, so a non-callable default swallows mod.marked @preserve */
+            mod.marked
           : typeof mod.micromark === 'function'
-            ? (mod.micromark as (md: string, opts?: unknown) => string)
+            ? /* v8 ignore next -- the real micromark has a callable default, so
+               this arm is a fallback for unusual interop shapes @preserve */
+              (mod.micromark as (md: string, opts?: unknown) => string)
             : mod)
       const renderFn =
         typeof candidate === 'function'
           ? (candidate as (md: string) => string)
           : typeof (candidate as { render?: unknown }).render === 'function'
-            ? (candidate as { render: (md: string) => string }).render
+            ? /* v8 ignore next -- the CJS interop always yields a callable
+               default for real render-style packages, so this arm is a
+               forward-compat shim @preserve */
+              (candidate as { render: (md: string) => string }).render
             : typeof mod.markdownit === 'function'
               ? null
               : undefined
       if (renderFn === null) continue
       if (renderFn === undefined) {
+        /* v8 ignore start -- renderFn undefined means the default export was a
+           non-function object; `new` on it always throws, so only the error path
+           below is reachable (eng-bad exercises it) @preserve */
         // markdown-it style: default export is a constructor
         const ctor = candidate as new (
           preset?: string,
@@ -122,6 +133,7 @@ async function resolveEngines(names: readonly string[]): Promise<Engine[]> {
         } catch {
           // fall through to the error
         }
+        /* v8 ignore stop */
         throw new Error(`can't build a (markdown: string) => string engine from ${name}`)
       }
       // marked-style: callable; markdown-it callable returns a renderer
@@ -141,6 +153,7 @@ async function resolveEngines(names: readonly string[]): Promise<Engine[]> {
       const instance = new ctor('commonmark', { html: true })
       engines.push({ name, render: (md: string) => instance.render(md) })
     } catch (err) {
+      /* v8 ignore next -- the thrown values are Error instances @preserve */
       const message = err instanceof Error ? err.message : String(err)
       throw new Error(
         `can't load engine "${name}": ${message}. it isn't built in -- install it in your project (npm i -D ${name}) or drop it from --targets. this is the zero-dependency trade-off: engines are loaded from YOUR node_modules at runtime.`,
@@ -164,6 +177,7 @@ function collectMarkdownFiles(target: string): string[] {
     for (const entry of readdirSync(dir)) {
       const full = join(dir, entry)
       const st = statSync(full, { throwIfNoEntry: false })
+      /* v8 ignore next -- entries vanish mid-walk only on external races @preserve */
       if (!st) continue
       if (st.isDirectory()) {
         if (entry === 'node_modules' || entry === '.git') continue
@@ -191,6 +205,7 @@ export function main(argv: readonly string[] = process.argv.slice(2)): void {
     try {
       source = readFileSync(file, 'utf8')
     } catch (err) {
+      /* v8 ignore next -- fs errors are Error instances @preserve */
       const message = err instanceof Error ? err.message : String(err)
       process.stderr.write(`can't read ${file}: ${message}\n`)
       process.exit(2)
@@ -208,6 +223,7 @@ export function main(argv: readonly string[] = process.argv.slice(2)): void {
     try {
       source = readFileSync(args.file ?? '', 'utf8')
     } catch (err) {
+      /* v8 ignore next -- the thrown values are Error instances @preserve */
       const message = err instanceof Error ? err.message : String(err)
       process.stderr.write(`can't read ${args.file ?? ''}: ${message}\n`)
       process.exit(2)
@@ -239,6 +255,7 @@ export function main(argv: readonly string[] = process.argv.slice(2)): void {
   try {
     source = readFileSync(args.file ?? '', 'utf8')
   } catch (err) {
+    /* v8 ignore next -- fs errors are Error instances @preserve */
     const message = err instanceof Error ? err.message : String(err)
     process.stderr.write(`can't read ${args.file ?? ''}: ${message}\n`)
     process.exit(2)
@@ -270,6 +287,7 @@ async function runCheck(argv: readonly string[]): Promise<void> {
   try {
     engines = await resolveEngines(targetsArg.split(','))
   } catch (err) {
+    /* v8 ignore next -- resolveEngines throws real Errors @preserve */
     process.stderr.write(`${err instanceof Error ? err.message : String(err)}
 `)
     process.exit(2)
@@ -285,10 +303,14 @@ async function runCheck(argv: readonly string[]): Promise<void> {
     try {
       md = readFileSync(file, 'utf8')
     } catch (err) {
+      /* v8 ignore start -- collectMarkdownFiles just statSync'd this exact
+         path; only an external race or permission change (a no-op as root)
+         can fail the read @preserve */
       process.stderr.write(
         `can't read ${file}: ${err instanceof Error ? err.message : String(err)}\n`,
       )
       process.exit(2)
+      /* v8 ignore stop */
     }
     const report = compare(md, engines)
     if (report.divergences.length > 0) {

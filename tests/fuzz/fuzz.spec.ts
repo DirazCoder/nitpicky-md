@@ -1,4 +1,5 @@
-import fc from 'fast-check'
+// fast-check 5 dropped the default export; named-only ESM
+import * as fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { parse, render, childNodes } from '../../src/api'
 import type { MdNode } from '../../src/ast'

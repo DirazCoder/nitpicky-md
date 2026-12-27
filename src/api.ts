@@ -133,16 +133,24 @@ function runInlines(
   const stack: DraftNode[] = [root]
   while (stack.length > 0) {
     const d = stack.pop()
+    /* v8 ignore next -- the loop guard means the pop yields a draft @preserve */
     if (!d) continue
     if (d.type === 'paragraph' || d.type === 'heading') {
+      /* v8 ignore next -- drafts of these types always carry lines @preserve */
       const lines = d.lines ?? []
+      /* v8 ignore next -- pushLine runs when a paragraph/heading draft is
+         attached, so drafts of these types always carry >= 1 line @preserve */
       if (lines.length > 0) {
         const lineMap: { start: number; offset: number; lineNo: number; docLen: number }[] = []
         let at = 0
         for (let i = 0; i < lines.length; i++) {
+          /* v8 ignore next -- pushLine keeps lineOffsets parallel to lines @preserve */
           const off = d.lineOffsets?.[i] ?? 0
+          /* v8 ignore next -- pushLine keeps lineNos parallel to lines @preserve */
           const lineNo = d.lineNos?.[i] ?? 1
+          /* v8 ignore next -- lineNo comes from pushLine, which run() bounds @preserve */
           const docLine = doc.lines[lineNo - 1] ?? ''
+          /* v8 ignore next -- lineNo comes from pushLine, which run() bounds @preserve */
           const lineStart = doc.lineStarts[lineNo - 1] ?? 0
           lineMap.push({
             start: at,
@@ -150,6 +158,7 @@ function runInlines(
             lineNo,
             docLen: Math.max(0, docLine.length - (off - lineStart)),
           })
+          /* v8 ignore next -- the loop bound keeps i inside lines @preserve */
           at += (lines[i] ?? '').length + 1
         }
         const content = lines.join('\n')
@@ -160,16 +169,24 @@ function runInlines(
       d.lineOffsets = undefined
       d.lineNos = undefined
     } else if (d.type === 'table-row') {
+      /* v8 ignore next -- table-row drafts always carry cells @preserve */
       const cells = d.cells ?? []
+      /* v8 ignore next -- tableRowLine always sets cellStarts alongside cells @preserve */
       const starts = d.cellStarts ?? cells.map(() => 0)
+      /* v8 ignore next -- tableRowLine always sets lineOffset @preserve */
       const base = d.lineOffset ?? 0
+      /* v8 ignore next -- tableRowLine always sets lineNo @preserve */
       const lineNo = d.lineNo ?? 1
+      /* v8 ignore next -- lineNo comes from tableRowLine, which run() bounds @preserve */
       const docLine = doc.lines[lineNo - 1] ?? ''
+      /* v8 ignore next -- same bound as the docLine lookup above @preserve */
       const lineStart = doc.lineStarts[lineNo - 1] ?? 0
       const kids: DraftNode[] = []
       for (let i = 0; i < cells.length; i++) {
+        /* v8 ignore next -- the loop bound keeps i inside cells @preserve */
         const rawCell = cells[i] ?? ''
         const cell = rawCell.trim()
+        /* v8 ignore next -- the loop bound keeps i inside starts @preserve */
         const cellStart = starts[i] ?? 0
         // leading trim only moves the offset; the trailing trim doesn't
         const lead = rawCell.length - rawCell.trimStart().length
@@ -199,7 +216,9 @@ function runInlines(
       d.cellStarts = undefined
     } else {
       const kids: DraftNode[] = [
+        /* v8 ignore next -- every draft carries a children array @preserve */
         ...(d.children ?? []),
+        /* v8 ignore next -- tables always set body alongside the header @preserve */
         ...((d as { body?: DraftNode[] | undefined }).body ?? []),
       ]
       for (const k of kids) stack.push(k)

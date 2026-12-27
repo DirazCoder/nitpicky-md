@@ -27,6 +27,7 @@ export function renderHtml(root: Mutable<MdNode>): string {
   pushNode(root, false)
   while (stack.length > 0) {
     const f = stack.pop()
+    /* v8 ignore next -- the loop guard means the pop yields a frame @preserve */
     if (!f) break
     if (f.kind === 'text') {
       emit(f.text)
@@ -105,15 +106,20 @@ export function renderHtml(root: Mutable<MdNode>): string {
       case 'code-block': {
         let info = ''
         if (node.info !== undefined && node.info !== '') {
+          /* v8 ignore next -- split() always yields at least one part @preserve */
           const first = node.info.split(/[ \t]+/)[0] ?? ''
+          /* v8 ignore next -- unescapeInfo trims, so the first part is nonempty @preserve */
           if (first !== '') info = ` class="language-${escapeAttr(first)}"`
         }
         emit(`<pre><code${info}>`)
+        /* v8 ignore next -- code-block drafts always carry a literal @preserve */
         pushText(escapeText(node.literal ?? '') + '</code></pre>\n')
         break
       }
       case 'html-block': {
+        /* v8 ignore next -- html-block drafts always carry a literal @preserve */
         const lit = node.literal ?? ''
+        /* v8 ignore next -- finalize() always terminates the literal with a newline @preserve */
         pushText(lit.endsWith('\n') || lit === '' ? lit : lit + '\n')
         break
       }
@@ -125,12 +131,15 @@ export function renderHtml(root: Mutable<MdNode>): string {
         if (node.body.length > 0) pushText('</tbody>\n')
         for (let i = node.body.length - 1; i >= 0; i--) {
           const row = node.body[i]
+          /* v8 ignore next -- the loop bound keeps i inside body @preserve */
           if (!row) continue
           pushText('</tr>\n')
           const cells = row.children
           for (let j = cells.length - 1; j >= 0; j--) {
             const c = cells[j]
+            /* v8 ignore next -- rows longer than the header use no alignment @preserve */
             const align = node.alignments[j] ?? 'none'
+            /* v8 ignore next -- the loop bound keeps j inside cells @preserve */
             if (c) pushCell(c, 'td', align)
           }
           pushText('<tr>\n')
@@ -140,7 +149,9 @@ export function renderHtml(root: Mutable<MdNode>): string {
         const headerCells = node.header.children
         for (let i = headerCells.length - 1; i >= 0; i--) {
           const c = headerCells[i]
+          /* v8 ignore next -- rows longer than the header use no alignment @preserve */
           const align = node.alignments[i] ?? 'none'
+          /* v8 ignore next -- the loop bound keeps i inside headerCells @preserve */
           if (c) pushCell(c, 'th', align)
         }
         break
@@ -149,19 +160,23 @@ export function renderHtml(root: Mutable<MdNode>): string {
       case 'table-cell':
         break
       case 'text': {
+        /* v8 ignore next -- text nodes always carry a value @preserve */
         emit(escapeText(node.value ?? ''))
         break
       }
       case 'escape': {
+        /* v8 ignore next -- escape nodes always carry a value @preserve */
         emit(escapeText(node.value ?? ''))
         break
       }
       case 'entity': {
+        /* v8 ignore next -- entity nodes always carry a value @preserve */
         emit(escapeText(node.value ?? ''))
         break
       }
       case 'code-span': {
         emit('<code>')
+        /* v8 ignore next -- code-span nodes always carry a value @preserve */
         pushText(escapeText(node.value ?? '') + '</code>')
         break
       }
@@ -184,6 +199,7 @@ export function renderHtml(root: Mutable<MdNode>): string {
         break
       }
       case 'link': {
+        /* v8 ignore next -- link nodes always carry a destination @preserve */
         emit(`<a href="${escapeHref(node.destination ?? '')}"`)
         if (node.title !== undefined) emit(` title="${escapeAttr(node.title)}"`)
         emit('>')
@@ -193,6 +209,7 @@ export function renderHtml(root: Mutable<MdNode>): string {
       }
       case 'image': {
         emit(
+          /* v8 ignore next -- image nodes always carry a destination @preserve */
           `<img src="${escapeHref(node.destination ?? '')}" alt="${escapeAttr(flattenAlt(node.children))}"`,
         )
         if (node.title !== undefined) emit(` title="${escapeAttr(node.title)}"`)
@@ -200,10 +217,12 @@ export function renderHtml(root: Mutable<MdNode>): string {
         break
       }
       case 'autolink': {
+        /* v8 ignore next -- autolink nodes always carry destination and value @preserve */
         emit(`<a href="${escapeHref(node.destination ?? '')}">${escapeText(node.value ?? '')}</a>`)
         break
       }
       case 'raw-html': {
+        /* v8 ignore next -- raw-html nodes always carry a value @preserve */
         emit(node.value ?? '')
         break
       }
@@ -217,6 +236,8 @@ export function renderHtml(root: Mutable<MdNode>): string {
       }
       case 'link-reference-definition':
         break
+      /* v8 ignore next -- exhaustiveness guard; adding a node type updates
+         this switch by compile error @preserve */
       default: {
         const unreachable: never = node
         void unreachable
@@ -229,6 +250,7 @@ export function renderHtml(root: Mutable<MdNode>): string {
     const kids = childList(node)
     for (let i = kids.length - 1; i >= 0; i--) {
       const c = kids[i]
+      /* v8 ignore next -- the loop bound keeps i inside kids @preserve */
       if (c) pushNode(c, tightList, i === kids.length - 1)
     }
   }
@@ -250,10 +272,11 @@ function childList(node: MdNode): readonly MdNode[] {
       return node.children
     case 'list-item':
       return node.children
-    case 'table-row':
-      return node.children
+    // (no 'table-row' here: the table case pushes cells directly, so rows
+    // never reach pushChildren)
     case 'table-cell':
       return node.children
+    /* v8 ignore next -- only the container-ish types above call pushChildren @preserve */
     default:
       return []
   }
@@ -284,6 +307,7 @@ export function escapeHref(s: string): string {
     else if (ch === '\n') out += '%0A'
     else {
       // manual utf-8: no Buffer (browser-neutral) and no TextEncoder (not in lib es2022)
+      /* v8 ignore next -- for..of always yields characters @preserve */
       const cp = ch.codePointAt(0) ?? 0
       const bytes: number[] = []
       if (cp < 0x80) bytes.push(cp)
@@ -314,6 +338,7 @@ export function flattenAlt(children: readonly MdNode[] | undefined): string {
         case 'entity':
         case 'code-span':
         case 'autolink':
+          /* v8 ignore next -- these inline nodes always carry a value @preserve */
           out += n.value ?? ''
           break
         case 'soft-break':

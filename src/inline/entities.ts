@@ -8,6 +8,7 @@ export interface EntityScan {
 }
 
 const isAlnum = (ch: string | undefined) => {
+  /* v8 ignore next -- both callers check j < s.length first @preserve */
   if (ch === undefined) return false
   const c = ch.charCodeAt(0)
   return (c >= 0x30 && c <= 0x39) || (c >= 0x41 && c <= 0x5a) || (c >= 0x61 && c <= 0x7a)
@@ -28,6 +29,7 @@ export function decodeEntityAt(s: string, i: number): EntityScan | null {
     let digits = 0
     let value = 0
     while (j < s.length) {
+      /* v8 ignore next -- the loop guard keeps j inside the string @preserve */
       const ch = s[j] ?? ''
       const c = ch.charCodeAt(0)
       let d: number

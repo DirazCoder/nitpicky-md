@@ -100,6 +100,7 @@ export class InlineRun {
       start: this.posAt(this.i).offset,
     }
     if (reason !== undefined) event.reason = reason
+    /* v8 ignore next -- every tried() call passes a spec section @preserve */
     if (spec !== undefined) event.spec = spec
     this.trace.push(event)
   }
@@ -117,6 +118,7 @@ export class InlineRun {
       if (d.canOpen && d.len > 0 && d.ch !== '~' && d.origLen >= 2) {
         this.nearMisses.push({
           code: 'emphasis-unclosed',
+          /* v8 ignore next -- delimiter nodes always carry contentIdx @preserve */
           offset: this.posAt(d.node.contentIdx ?? 0).offset,
           detail: d.ch,
         })
@@ -142,10 +144,12 @@ export class InlineRun {
     let hi = this.lineMap.length - 1
     while (lo < hi) {
       const mid = (lo + hi + 1) >> 1
+      /* v8 ignore next -- binary search keeps mid inside lineMap @preserve */
       if ((this.lineMap[mid]?.start ?? 0) <= idx) lo = mid
       else hi = mid - 1
     }
     const line = this.lineMap[lo]
+    /* v8 ignore next -- callers always pass at least one mapped line @preserve */
     if (!line) return positionAt(this.doc, idx)
     const u = Math.min(idx - line.start, line.docLen)
     return positionAt(this.doc, line.offset + u)
@@ -204,6 +208,7 @@ export class InlineRun {
   private scan(): void {
     const s = this.content
     while (this.i < s.length) {
+      /* v8 ignore next -- the loop guard keeps i inside s @preserve */
       const ch = s[this.i] ?? ''
 
       if (this.gfm) {
@@ -225,7 +230,11 @@ export class InlineRun {
             const localStart = this.i - email.local.length
             // the local part may contain `_`, which the delimiter pass already
             // flushed as text/delim nodes -- reclaim them from the list
-            while (this.tail && (this.tail.contentIdx ?? 0) >= localStart) {
+            while (
+              this.tail &&
+              /* v8 ignore next -- scanner nodes always carry contentIdx @preserve */
+              (this.tail.contentIdx ?? 0) >= localStart
+            ) {
               const reclaimed = this.tail
               this.removeNode(reclaimed)
               for (let k = this.delims.length - 1; k >= 0; k--) {
@@ -352,7 +361,12 @@ export class InlineRun {
             tagEnd === -1 ? 'invalid-tag-syntax' : undefined,
             'CommonMark 0.31.2 §6.6',
           )
-          if (tagEnd === -1 && this.i + 1 < s.length && /[A-Za-z!/]/.test(s[this.i + 1] ?? '')) {
+          if (
+            tagEnd === -1 &&
+            this.i + 1 < s.length &&
+            /* v8 ignore next -- the length guard keeps i+1 inside s @preserve */
+            /[A-Za-z!/]/.test(s[this.i + 1] ?? '')
+          ) {
             // typescript generics in prose (`<WithFaceDetection<{}>>`) look
             // like tags but aren't; skip when another `<` precedes any `>`
             const gt = s.indexOf('>', this.i)
@@ -469,6 +483,7 @@ export class InlineRun {
     this.pending = this.pending.replace(/[ \t]+$/, '')
     this.flushPending()
     if (this.tail && this.tail.type === 'text') {
+      /* v8 ignore next -- text nodes always carry a value @preserve */
       this.tail.value = (this.tail.value ?? '').replace(/[ \t]+$/, '')
     }
   }
@@ -534,6 +549,7 @@ export class InlineRun {
       let matched = -1
       while (openerIdx >= floor) {
         const opener = this.delims[openerIdx]
+        /* v8 ignore next -- openerIdx stays inside delims @preserve */
         if (!opener) break
         if (opener.dead) {
           openerIdx--
@@ -563,6 +579,7 @@ export class InlineRun {
             phase: 'inline',
             verdict: 'rejected',
             reason: closer.ch === '~' ? 'no-matching-tilde-run' : 'no-opener',
+            /* v8 ignore next -- delimiter nodes always carry contentIdx @preserve */
             start: closer.node.contentIdx ?? 0,
             spec: 'CommonMark 0.31.2 §6.2',
           })
@@ -575,6 +592,7 @@ export class InlineRun {
         continue
       }
       const opener = this.delims[matched]
+      /* v8 ignore next -- matched stays inside delims @preserve */
       if (!opener) break
       const use = opener.len >= 2 && closer.len >= 2 ? 2 : 1
       if (this.trace) {
@@ -582,15 +600,19 @@ export class InlineRun {
           construct: closer.ch === '~' ? 'strikethrough' : use === 2 ? 'strong' : 'emphasis',
           phase: 'inline',
           verdict: 'accepted',
+          /* v8 ignore next -- delimiter nodes always carry contentIdx @preserve */
           start: (opener.node.contentIdx ?? 0) + opener.len - use,
+          /* v8 ignore next -- delimiter nodes always carry contentIdx @preserve */
           end: (closer.node.contentIdx ?? 0) + use,
           spec: closer.ch === '~' ? 'GFM Strikethrough (extension)' : 'CommonMark 0.31.2 §6.2',
         })
       }
       // nodes strictly between the two runs become the emphasis children
       const inner: INode[] = []
+      /* v8 ignore next -- append() always sets next (null at the tail) @preserve */
       let n = opener.node.next ?? null
       while (n && n !== closer.node) {
+        /* v8 ignore next -- append() always sets next (null at the tail) @preserve */
         const next = n.next ?? null
         delete n.prev
         delete n.next
@@ -601,7 +623,9 @@ export class InlineRun {
       const emph = this.node(
         type,
         type,
+        /* v8 ignore next -- delimiter nodes always carry contentIdx @preserve */
         (opener.node.contentIdx ?? 0) + opener.len - use,
+        /* v8 ignore next -- delimiter nodes always carry contentIdx @preserve */
         (closer.node.contentIdx ?? 0) + use,
       )
       emph.children = inner
@@ -618,7 +642,9 @@ export class InlineRun {
         opener.node = emph
         opener.len = 0
       } else {
+        /* v8 ignore next -- delimiter text nodes always carry a value @preserve */
         opener.node.value = (opener.node.value ?? '').slice(0, opener.len - use)
+        /* v8 ignore next -- delimiter nodes always carry contentIdx @preserve */
         opener.node.span.end = this.posAt((opener.node.contentIdx ?? 0) + opener.len - use)
         opener.len -= use
       }
@@ -626,14 +652,18 @@ export class InlineRun {
         this.removeNode(closer.node)
         closer.len = 0
       } else {
+        /* v8 ignore next -- delimiter text nodes always carry a value @preserve */
         closer.node.value = (closer.node.value ?? '').slice(use)
+        /* v8 ignore next -- delimiter nodes always carry contentIdx @preserve */
         closer.node.contentIdx = (closer.node.contentIdx ?? 0) + use
+        /* v8 ignore next -- contentIdx was just assigned above @preserve */
         closer.node.span.start = this.posAt(closer.node.contentIdx ?? 0)
         closer.len -= use
       }
       // tombstone delimiters strictly between; they're inside the new node
       for (let k = matched + 1; k < closerIdx; k++) {
         const d = this.delims[k]
+        /* v8 ignore next -- the loop bound keeps k inside delims @preserve */
         if (d) d.dead = true
       }
       if (closer.len === 0) closer.dead = true
@@ -753,6 +783,8 @@ export class InlineRun {
   ): { destination: string; title: string | undefined; end: number } | null {
     const s = this.content
     const ws1 = scanLinkWs(s, from)
+    /* v8 ignore next -- inline content never contains a blank line, so the
+       whitespace after `](` can never hold two newlines @preserve */
     if (ws1.blank) return null
     let destEnd: number
     let destination = ''
@@ -766,6 +798,7 @@ export class InlineRun {
       destEnd = d.end
     }
     const ws2 = scanLinkWs(s, destEnd)
+    /* v8 ignore next -- same blank-line argument as ws1 @preserve */
     if (ws2.blank) return null
     let title: string | undefined
     let end = ws2.end
@@ -775,6 +808,7 @@ export class InlineRun {
       if (t) {
         title = t.value
         const ws3 = scanLinkWs(s, t.end)
+        /* v8 ignore next -- same blank-line argument as ws1 @preserve */
         if (ws3.blank) return null
         end = ws3.end
       }
@@ -814,6 +848,7 @@ export class InlineRun {
     const node = this.node(
       isImage ? 'image' : 'link',
       isImage ? 'image' : 'link',
+      /* v8 ignore next -- bracket opener nodes always carry contentIdx @preserve */
       b.node.contentIdx ?? 0,
       endIdx,
     )
@@ -864,6 +899,7 @@ function countTrailingSpaces(s: string): number {
 }
 
 function codePointBefore(s: string, i: number): number {
+  /* v8 ignore next -- callers guarantee i > 0 @preserve */
   return s.codePointAt(i - 1) ?? -1
 }
 
@@ -893,6 +929,7 @@ function rawTextBetween(
   closeStart: number,
   image: boolean,
 ): string {
+  /* v8 ignore next -- bracket opener nodes always carry contentIdx @preserve */
   return content.slice((opener.contentIdx ?? 0) + (image ? 2 : 1), closeStart)
 }
 
@@ -902,10 +939,13 @@ function scanLinkWs(s: string, i: number): { end: number; blank: boolean } {
   let j = i
   let newlines = 0
   while (j < s.length) {
+    /* v8 ignore next -- the loop guard keeps j inside s @preserve */
     const ch = s[j] ?? ''
     if (ch === ' ' || ch === '\t') j++
     else if (ch === '\n') {
       newlines++
+      /* v8 ignore next -- inline content never contains a blank line, so a
+         second newline can never follow the first @preserve */
       if (newlines >= 2) return { end: j, blank: true }
       j++
     } else break
@@ -932,6 +972,7 @@ function scanClassicAutolink(
   const colon = inner.indexOf(':')
   if (colon >= 2 && colon <= 32 && /^[A-Za-z][A-Za-z0-9+.-]*$/.test(inner.slice(0, colon))) {
     for (const ch of inner.slice(colon + 1)) {
+      /* v8 ignore next -- for..of always yields characters @preserve */
       const c = ch.codePointAt(0) ?? 0
       if (c < 0x20 || c === 0x7f || isUnicodeWhitespaceCp(c)) return null
     }

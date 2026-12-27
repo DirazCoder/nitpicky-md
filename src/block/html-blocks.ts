@@ -42,6 +42,7 @@ export function htmlBlockStart(
       const isClosing = rest.startsWith('</')
       if (isClosing) return 7
       const name = /^<\/?([A-Za-z][A-Za-z0-9-]*)/.exec(rest)
+      /* v8 ignore next -- a scanHtmlTag match implies the name regex matches @preserve */
       const lower = name?.[1]?.toLowerCase() ?? ''
       // spec carves these out of type 7 bcz they're type 1 territory
       if (lower !== 'pre' && lower !== 'script' && lower !== 'style' && lower !== 'textarea')

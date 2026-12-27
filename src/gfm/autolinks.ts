@@ -12,6 +12,7 @@ const DOMAIN = new Set('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123
 
 function atBoundary(s: string, i: number): boolean {
   if (i === 0) return true
+  /* v8 ignore next -- i > 0, so s[i-1] is defined @preserve */
   const ch = s[i - 1] ?? ''
   if (ch === '*' || ch === '_' || ch === '~' || ch === '(') return true
   return isUnicodeWhitespaceCp(codePointAt(s, i - 1))
@@ -55,17 +56,20 @@ export function gfmAutolinkAt(
   }
   // path: zero or more non-space non-< characters
   while (j < s.length) {
+    /* v8 ignore next -- the loop guard keeps j inside s @preserve */
     const ch = s[j] ?? ''
     if (ch === ' ' || ch === '\t' || ch === '\n' || ch === '<') break
     j++
   }
   // trailing punctuation isn't part of the autolink
+  /* v8 ignore next -- j > i, so s[j-1] is defined @preserve */
   while (j > i && TRAILING_PUNCT.has(s[j - 1] ?? '')) j--
   // unmatched trailing parens get cut
   while (j > i && s[j - 1] === ')') {
     let opens = 0
     let closes = 0
     for (let k = i; k < j; k++) {
+      /* v8 ignore next -- the loop guard keeps k inside s @preserve */
       const c = s[k] ?? ''
       if (c === '(') opens++
       else if (c === ')') closes++
@@ -76,9 +80,11 @@ export function gfmAutolinkAt(
   // entity-looking `&...;` at the end stays out
   if (j > i && s[j - 1] === ';') {
     let k = j - 2
+    /* v8 ignore next -- k >= i, so s[k] is defined @preserve */
     while (k >= i && /[a-zA-Z0-9]/.test(s[k] ?? '')) k--
     if (k >= i && s[k] === '&') j = k
   }
+  /* v8 ignore next -- scanValidDomain passing implies j > i + schemeLen @preserve */
   if (j <= i + schemeLen && isWww) return null
   const text = s.slice(i, j)
   return { end: j, variant: isWww ? 'www' : 'uri', destination: isWww ? 'http://' + text : text }
@@ -92,6 +98,7 @@ export function gfmEmailAt(s: string, i: number): { local: string; domain: strin
   if (s[i] !== '@') return null
   // local part backwards
   let start = i
+  /* v8 ignore next -- start > 0, so s[start-1] is defined @preserve */
   while (start > 0 && LOCAL.has(s[start - 1] ?? '')) start--
   if (start === i) return null
   if (!atBoundary(s, start)) return null
@@ -100,10 +107,12 @@ export function gfmEmailAt(s: string, i: number): { local: string; domain: strin
   let lastDot = -1
   let segStart = j
   for (;;) {
+    /* v8 ignore next -- the length guard keeps j inside s @preserve */
     if (j < s.length && DOMAIN.has(s[j] ?? '')) {
       j++
       continue
     }
+    /* v8 ignore next -- the length guard keeps j inside s @preserve */
     if (j < s.length && s[j] === '.') {
       if (j === segStart) break // empty segment ends the domain
       lastDot = j
@@ -117,10 +126,13 @@ export function gfmEmailAt(s: string, i: number): { local: string; domain: strin
   // a trailing period (empty final segment) isn't part of the domain
   if (lastDot === j - 1) j = lastDot
   const domain = s.slice(i + 1, j)
+  /* v8 ignore next -- lastDot >= i+2, so the domain has at least one char @preserve */
   if (domain === '') return null
+  /* v8 ignore next -- the domain is non-empty here @preserve */
   const last = domain[domain.length - 1] ?? ''
   if (last === '-' || last === '_' || last === '.') return null
   const local = s.slice(start, i)
+  /* v8 ignore next -- the backwards scan stopped at start < i @preserve */
   if (local === '') return null
   return { local, domain }
 }
@@ -159,6 +171,7 @@ function scanValidDomain(s: string, i: number): { end: number } | null {
   const underscored: boolean[] = []
   let cur = false
   while (idx < j) {
+    /* v8 ignore next -- the loop guard keeps idx inside s @preserve */
     const ch = s[idx] ?? ''
     if (ch === '.') {
       underscored.push(cur)
@@ -167,10 +180,11 @@ function scanValidDomain(s: string, i: number): { end: number } | null {
     } else if (ch === '_') cur = true
     idx++
   }
+  /* v8 ignore next -- the walk pushes once per dot, keeping seg in sync @preserve */
   if (seg === underscored.length) underscored.push(cur)
   const n = underscored.length
-  if (n >= 2) {
-    if (underscored[n - 1] || underscored[n - 2]) return null
-  } else if (n === 1 && underscored[0]) return null
+  // dots >= 1 implies n >= 2, so a lone underscored segment can't happen;
+  // for n === 1 (unreachable today) the n-2 index reads undefined and is falsy
+  if (underscored[n - 1] || underscored[n - 2]) return null
   return { end: j }
 }

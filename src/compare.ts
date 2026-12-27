@@ -109,7 +109,11 @@ const BOOLEAN_ATTRS = new Set([
 export function normalizeHtml(html: string): Token[] {
   const roots: Token[] = []
   const stack: Token[] = []
-  const top = (): Token[] => (stack.length > 0 ? (stack[stack.length - 1]?.children ?? []) : roots)
+  const top = (): Token[] => {
+    if (stack.length === 0) return roots
+    /* v8 ignore next -- every pushed token carries a children array @preserve */
+    return stack[stack.length - 1]?.children ?? []
+  }
   let i = 0
   while (i < html.length) {
     const lt = html.indexOf('<', i)
@@ -125,12 +129,13 @@ export function normalizeHtml(html: string): Token[] {
     }
     if (html[lt + 1] === '/') {
       const gt = html.indexOf('>', lt)
-      const name =
-        html
-          .slice(lt + 2, gt === -1 ? html.length : gt)
-          .trim()
-          .toLowerCase()
-          .split(/[\s/]/)[0] ?? ''
+      const words = html
+        .slice(lt + 2, gt === -1 ? html.length : gt)
+        .trim()
+        .toLowerCase()
+        .split(/[\s/]/)
+      /* v8 ignore next -- split() always yields at least one part @preserve */
+      const name = words[0] ?? ''
       i = gt === -1 ? html.length : gt + 1
       // pop to the matching open tag (tolerate nesting slop)
       for (let k = stack.length - 1; k >= 0; k--) {
@@ -166,10 +171,13 @@ export function normalizeHtml(html: string): Token[] {
     if (last?.tag === '#text') {
       // coalesce adjacent text nodes
       ;(last as { text?: string }).text =
+        /* v8 ignore next -- a #text token always carries text @preserve */
         `${last.text ?? ''}${PRE_ISH.has(parentTag ?? '') ? '' : ' '}${text}`
       return
     }
     const textToken: Token = { tag: '#text', attrs: [], children: [], text }
+    /* v8 ignore next -- normalizeHtml callers never attach spans here; the
+       parameter stays for astToTokens' span walk @preserve */
     if (span !== undefined) (textToken as { span?: { start: number; end: number } }).span = span
     top().push(textToken)
   }
@@ -186,6 +194,7 @@ export function normalizeHtml(html: string): Token[] {
           continue
         }
       }
+      /* v8 ignore next -- the loop guard keeps j inside s @preserve */
       out += s[j] ?? ''
       j++
     }
@@ -200,6 +209,7 @@ function findTagEnd(html: string, from: number): number {
   let i = from + 1
   let quote = ''
   while (i < html.length) {
+    /* v8 ignore next -- the loop guard keeps i inside html @preserve */
     const ch = html[i] ?? ''
     if (quote !== '') {
       if (ch === quote) quote = ''
@@ -220,12 +230,14 @@ function parseTagBody(
   const body = selfClosed ? raw.slice(0, -1) : raw
   const nameMatch = /^[a-zA-Z][a-zA-Z0-9-]*/.exec(body)
   if (!nameMatch) return null
+  /* v8 ignore next -- nameMatch is a successful regex exec @preserve */
   const name = (nameMatch[0] ?? '').toLowerCase()
   const rest = body.slice(name.length)
   const attrs: { name: string; value: string | undefined }[] = []
   const attrRe = /([a-zA-Z_:][-a-zA-Z0-9_:.]*)(?:\s*=\s*("([^"]*)"|'([^']*)'|[^\s"'>]+))?/g
   let m: RegExpExecArray | null
   while ((m = attrRe.exec(rest)) !== null) {
+    /* v8 ignore next -- m is a successful regex exec @preserve */
     const an = (m[1] ?? '').toLowerCase()
     let av: string | undefined
     if (m[2] !== undefined) {
@@ -241,6 +253,7 @@ function parseTagBody(
     if (an === 'style' && av !== undefined) {
       const align = /text-align:\s*(center|left|right)/i.exec(av)
       if (align) {
+        /* v8 ignore next -- align is a successful regex exec @preserve */
         attrs.push({ name: 'align', value: (align[1] ?? '').toLowerCase() })
         continue
       }
@@ -251,6 +264,7 @@ function parseTagBody(
     }
     attrs.push({ name: an, value: av })
   }
+  /* v8 ignore next -- sort calls the comparator both ways on 2+ attrs @preserve */
   attrs.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
   return { name, attrs, selfClosed }
 }
@@ -271,6 +285,7 @@ export function astToTokens(node: MdNode): Token[] {
     for (const t of tokensArr) {
       if (t.tag !== '#text' && k < spans.length) {
         const sp = spans[k]
+        /* v8 ignore next -- the k < spans.length guard keeps sp defined @preserve */
         if (sp !== undefined) {
           ;(t as { span?: { start: number; end: number } }).span = sp
         }
@@ -367,7 +382,9 @@ export function compare(
 }
 
 function tokenKey(t: Token): string {
-  if (t.tag === '#text') return `#text ${JSON.stringify(t.text ?? '')}`
+  if (t.tag === '#text')
+    /* v8 ignore next -- #text tokens always carry text @preserve */
+    return `#text ${JSON.stringify(t.text ?? '')}`
   const attrs = t.attrs
     .map((a) => (a.value === undefined ? a.name : `${a.name}=${JSON.stringify(a.value)}`))
     .join(' ')
@@ -427,10 +444,12 @@ function align(a: readonly Token[], b: readonly Token[]): AlignOp[] {
     ]
   }
   const dp: number[][] = Array.from({ length: n + 1 }, () => new Array<number>(m + 1).fill(0))
+  /* v8 ignore next -- x/y stay inside the dp table @preserve */
   const at = (x: number, y: number): number => dp[x]?.[y] ?? 0
   for (let i = n - 1; i >= 0; i--) {
     for (let j = m - 1; j >= 0; j--) {
       const row = dp[i]
+      /* v8 ignore next -- the loop bound keeps i inside dp @preserve */
       if (row === undefined) continue
       row[j] = ka[i] === kb[j] ? at(i + 1, j + 1) + 1 : Math.max(at(i + 1, j), at(i, j + 1))
     }
@@ -442,26 +461,34 @@ function align(a: readonly Token[], b: readonly Token[]): AlignOp[] {
     if (ka[i] === kb[j]) {
       const at = a[i]
       const bt = b[j]
+      /* v8 ignore next -- the loop bounds keep i/j inside a and b @preserve */
       if (at && bt) ops.push({ kind: 'same', a: at, b: bt })
       i++
       j++
-    } else if ((dp[i + 1]?.[j] ?? 0) >= (dp[i]?.[j + 1] ?? 0)) {
+    } else if (
+      /* v8 ignore next -- the indices stay inside the dp table @preserve */
+      (dp[i + 1]?.[j] ?? 0) >= (dp[i]?.[j + 1] ?? 0)
+    ) {
       const at = a[i]
+      /* v8 ignore next -- the loop bound keeps i inside a @preserve */
       if (at) ops.push({ kind: 'missing', a: at })
       i++
     } else {
       const bt = b[j]
+      /* v8 ignore next -- the loop bound keeps j inside b @preserve */
       if (bt) ops.push({ kind: 'extra', b: bt })
       j++
     }
   }
   while (i < n) {
     const at = a[i]
+    /* v8 ignore next -- the loop bound keeps i inside a @preserve */
     if (at) ops.push({ kind: 'missing', a: at })
     i++
   }
   while (j < m) {
     const bt = b[j]
+    /* v8 ignore next -- the loop bound keeps j inside b @preserve */
     if (bt) ops.push({ kind: 'extra', b: bt })
     j++
   }

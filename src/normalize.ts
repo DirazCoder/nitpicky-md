@@ -32,6 +32,7 @@ function columnsOf(doc: SourceDoc, lineIdx: number): Uint32Array {
   for (let i = 0; i < line.length;) {
     cols[i] = col
     const cp = line.codePointAt(i)
+    /* v8 ignore next -- i < line.length, so codePointAt never returns undefined @preserve */
     if (cp === undefined) break
     i += cp > 0xffff ? 2 : 1
     col++
@@ -54,12 +55,14 @@ export function positionAt(
   let hi = doc.lineStarts.length - 1
   while (lo < hi) {
     const mid = (lo + hi + 1) >> 1
+    /* v8 ignore next -- mid stays within [1, lineStarts.length-1], never out of bounds @preserve */
     if ((doc.lineStarts[mid] ?? 0) <= offset) lo = mid
     else hi = mid - 1
   }
   const start = doc.lineStarts[lo] ?? 0
   const line = doc.lines[lo] ?? ''
   const inLine = Math.min(offset - start, line.length)
+  /* v8 ignore next -- inLine is clamped to line.length and cols has length+1 slots @preserve */
   const col = columnsOf(doc, lo)[inLine] ?? 1
   return { offset, line: lo + 1, column: col }
 }

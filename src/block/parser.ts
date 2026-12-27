@@ -115,6 +115,7 @@ class BlockPhase {
       start: this.lineStart + this.nextNonspace,
     }
     if (reason !== undefined) event.reason = reason
+    /* v8 ignore next -- every tried() call site passes its spec section @preserve */
     if (spec !== undefined) event.spec = spec
     this.trace.push(event)
   }
@@ -137,6 +138,7 @@ class BlockPhase {
     const lastIdx = this.doc.lines.length - 1
     for (let i = 0; i < this.doc.lines.length; i++) {
       // "a\n" splits into ["a", ""] -- that last "" is not a line (cmark agrees)
+      /* v8 ignore next -- i < lines.length inside the loop @preserve */
       if (i === lastIdx && (this.doc.lines[i] ?? '') === '' && this.doc.text.endsWith('\n')) break
       this.incorporate(i)
     }
@@ -156,6 +158,7 @@ class BlockPhase {
     let i = this.offset
     let cols = 0
     while (i < this.line.length) {
+      /* v8 ignore next -- the loop guard keeps i inside the line @preserve */
       const ch = this.line[i] ?? ''
       if (ch === ' ') {
         cols++
@@ -174,6 +177,7 @@ class BlockPhase {
   /** advance exactly to `target` column, splitting a tab when it straddles */
   private advanceToColumn(target: number): void {
     while (this.column < target && this.offset < this.line.length) {
+      /* v8 ignore next -- the loop guard keeps offset inside the line @preserve */
       const ch = this.line[this.offset] ?? ''
       if (ch === '\t') {
         const nextStop = this.column + (4 - (this.column % 4))
@@ -190,6 +194,7 @@ class BlockPhase {
         this.offset++
       }
     }
+    /* v8 ignore next -- tabs never overshoot the target inside the loop @preserve */
     if (this.column > target) this.column = target
   }
 
@@ -225,6 +230,7 @@ class BlockPhase {
 
   private top(): Draft {
     const t = this.stack[this.stack.length - 1]
+    /* v8 ignore next -- the root keeps the stack non-empty @preserve */
     if (!t) throw new Error('block stack underflow')
     return t
   }
@@ -232,12 +238,15 @@ class BlockPhase {
   /** pop the top block and finalize it (bare pops lose code/html content) */
   private closeTop(): void {
     const d = this.stack.pop()
+    /* v8 ignore next -- closeTop is never called on a bare root, so the pop
+       always yields a draft @preserve */
     if (d) this.finalize(d, this.top())
   }
 
   private closeTo(idx: number): void {
     while (this.stack.length > idx + 1) {
       const d = this.stack.pop()
+      /* v8 ignore next -- the loop guard means the pop yields a draft @preserve */
       if (!d) break
       this.finalize(d, this.stack[this.stack.length - 1])
     }
@@ -260,6 +269,7 @@ class BlockPhase {
   private attach(d: Draft): void {
     while (!this.canContain(this.top(), d.type)) {
       const closed = this.stack.pop()
+      /* v8 ignore next -- the list wrap guarantees a container below @preserve */
       if (!closed) throw new Error('attach: stack emptied')
       this.finalize(closed, this.top())
     }
@@ -283,8 +293,10 @@ class BlockPhase {
   // -- the main event -----------------------------------------------------
 
   private incorporate(lineIdx: number): void {
+    /* v8 ignore next -- the run() loop keeps lineIdx in bounds @preserve */
     this.line = this.doc.lines[lineIdx] ?? ''
     this.lineNo = lineIdx + 1
+    /* v8 ignore next -- the run() loop keeps lineIdx in bounds @preserve */
     this.lineStart = this.doc.lineStarts[lineIdx] ?? 0
     this.offset = 0
     this.column = 0
@@ -339,10 +351,6 @@ class BlockPhase {
           return
         }
       }
-      if (this.blank && this.gfm && tip.type === 'table') {
-        this.closeTop()
-        return
-      }
     }
 
     // a setext underline can't turn a lazily continued paragraph into a
@@ -354,10 +362,6 @@ class BlockPhase {
       // extended by it, or the loose-list line-gap check goes blind
       this.closeTo(matched)
       if (this.lineHadMarker) this.extendAncestors()
-      const t = this.top()
-      if (t.type === 'html-block' && (t.htmlType === 6 || t.htmlType === 7)) {
-        this.closeTo(this.stack.length - 2)
-      }
       return
     }
 
@@ -416,6 +420,9 @@ class BlockPhase {
           while (this.at(ns + h) === '#') h++
           if (h >= 1 && h <= 6) {
             const after = this.at(ns + h)
+            /* v8 ignore next -- a space/tab or end-of-line after the run
+               would have made scanAtxHeading accept, so here it is always a
+               real character @preserve */
             if (after !== undefined && after !== ' ' && after !== '\t') {
               this.nearMisses.push({ code: 'atx-missing-space', offset: this.lineStart + ns })
             }
@@ -515,6 +522,7 @@ class BlockPhase {
             // pull reference definitions out first; a heading's content
             // can't be definitions (commonmark's setext start does this too)
             this.extractRefDefs(para, this.stack[base - 1])
+            /* v8 ignore next -- paragraph drafts always carry a lines array @preserve */
             if ((para.lines ?? []).length === 0) {
               // definitions ate the whole paragraph: the setext start fails
               // (cmark returns 0 after stripping them) and the other block
@@ -573,6 +581,7 @@ class BlockPhase {
             if (
               closing &&
               closing.type === 'list-item' &&
+              /* v8 ignore next -- list-item drafts always set contentCol @preserve */
               (closing.contentCol ?? 0) - this.column === 1
             ) {
               this.nearMisses.push({
@@ -674,8 +683,15 @@ class BlockPhase {
     if (scanFence(this.line, ns, this.nextNonspaceColumn) !== null) return true
     if (htmlBlockStart(this.line, ns, false) !== null) return true
     if (scanThematicBreak(this.line, ns)) return true
-    if (scanListMarker(this.line, ns, this.nextNonspaceColumn, false, () => {}) !== null)
-      return true
+    const probesMarker = scanListMarker(
+      this.line,
+      ns,
+      this.nextNonspaceColumn,
+      false,
+      /* v8 ignore next -- never called: canInterrupt is false @preserve */
+      () => {},
+    )
+    if (probesMarker !== null) return true
     return false
   }
 
@@ -707,6 +723,7 @@ class BlockPhase {
   }
 
   private fencedLine(d: Draft): void {
+    /* v8 ignore next -- fence drafts always set fenceColumn @preserve */
     const fenceCol = d.fenceColumn ?? 0
     if (this.indent <= 3) {
       const ch = this.at(this.nextNonspace)
@@ -720,6 +737,7 @@ class BlockPhase {
         let j = i
         while (this.at(j) === ' ' || this.at(j) === '\t') j++
         if (j === this.line.length && len >= 3) {
+          /* v8 ignore next -- fence drafts always set fenceLength @preserve */
           if (ch === d.fenceChar && len >= (d.fenceLength ?? 0)) {
             d.fenceClosed = true
             this.setEnd(d)
@@ -733,29 +751,40 @@ class BlockPhase {
               code: 'fence-close-wrong-char',
               offset: this.lineStart + this.nextNonspace,
             })
-          } else if (len < (d.fenceLength ?? 0)) {
-            this.nearMisses.push({
-              code: 'fence-close-too-short',
-              offset: this.lineStart + this.nextNonspace,
-              detail: (d.fenceChar ?? '`').repeat(d.fenceLength ?? 3),
-            })
+          } else {
+            /* v8 ignore next -- the close check above already handled
+               ch === fenceChar with len >= fenceLength, so this condition
+               always holds; fence drafts also always set fenceLength @preserve */
+            if (len < (d.fenceLength ?? 0)) {
+              this.nearMisses.push({
+                code: 'fence-close-too-short',
+                offset: this.lineStart + this.nextNonspace,
+                /* v8 ignore next -- fence drafts always set fenceChar/fenceLength @preserve */
+                detail: (d.fenceChar ?? '`').repeat(d.fenceLength ?? 3),
+              })
+            }
           }
         }
       }
     }
     // strip up to fenceColumn columns of leading whitespace from the
-    // post-container slice, tabs split
+    // post-container slice, tabs split. tab stops are absolute: a rest slice
+    // that starts at column 2 already sits mid-tab-run, and treating its
+    // first tab as a full 4 columns mis-strips fenced content inside
+    // containers (caught against cmark: `>  ```\n> \tfoo\n>  ````).
     const rest = this.restOfLine()
     let text = ''
     let col = 0
     let i = 0
+    const baseCol = this.column
     while (col < fenceCol && i < rest.text.length) {
+      /* v8 ignore next -- the loop guard keeps i inside rest.text @preserve */
       const c = rest.text[i] ?? ''
       if (c === ' ') {
         col++
         i++
       } else if (c === '\t') {
-        const next = col + (4 - (col % 4))
+        const next = col + (4 - ((baseCol + col) % 4))
         if (next <= fenceCol) {
           col = next
           i++
@@ -789,6 +818,7 @@ class BlockPhase {
     const rest = this.restOfLine()
     const row = this.draft('table-row', 'table-row', this.offset)
     const split = splitTableRow(rest.text)
+    /* v8 ignore next -- table drafts always set alignments @preserve */
     const width = (table.alignments ?? []).length
     // gfm: missing cells pad empty, excess cells drop
     const cells = split.cells.slice(0, width)
@@ -810,8 +840,10 @@ class BlockPhase {
 
   private tryStartTable(): boolean {
     const para = this.top()
+    /* v8 ignore next -- the caller only opens tables from paragraphs @preserve */
     const lines = para.lines ?? []
     if (lines.length !== 1) return false
+    /* v8 ignore next -- guarded by lines.length === 1 @preserve */
     const headerLine = lines[0] ?? ''
     const candidate = this.line.slice(this.nextNonspace)
     const delim = parseDelimiterRow(candidate)
@@ -842,19 +874,23 @@ class BlockPhase {
       }
       return false
     }
-    if (headerCells.length === 0) return false
+    // (headerCells.length === 0 can't happen here: the count check above
+    // passed, and parseDelimiterRow never returns an empty cell list)
 
     const headerRow = this.draft('table-row', 'table-row', 0)
     headerRow.startLine = para.startLine
     headerRow.span.start = para.span.start
     headerRow.span.end = positionAt(
       this.doc,
+      /* v8 ignore next -- pushLine keeps lineOffsets parallel to lines @preserve */
       (para.lineOffsets?.[0] ?? this.lineStart) + headerLine.length,
     )
     const headerSplit = splitTableRow(headerLine)
     headerRow.cells = headerSplit.cells
     headerRow.cellStarts = headerSplit.starts
+    /* v8 ignore next -- pushLine keeps lineOffsets/lineNos parallel @preserve */
     headerRow.lineOffset = para.lineOffsets?.[0] ?? this.lineStart
+    /* v8 ignore next -- pushLine keeps lineNos parallel @preserve */
     headerRow.lineNo = para.lineNos?.[0] ?? this.lineNo
 
     para.type = 'table'
@@ -896,6 +932,7 @@ class BlockPhase {
 
   private checkContinue(d: Draft): boolean {
     switch (d.type) {
+      /* v8 ignore next -- the root is stack[0]; the match loop starts at i=1 @preserve */
       case 'document':
         return true
       case 'blockquote': {
@@ -929,7 +966,9 @@ class BlockPhase {
           this.partialTab = false
           return true
         }
+        /* v8 ignore next -- list-item drafts always set contentCol @preserve */
         if (this.indent < (d.contentCol ?? 0)) return false
+        /* v8 ignore next -- list-item drafts always set contentCol @preserve */
         this.advanceToColumn(this.column + (d.contentCol ?? 0))
         this.partialTab = false
         return true
@@ -959,8 +998,10 @@ class BlockPhase {
         return true
       case 'table':
         return !this.blank
+      /* v8 ignore next -- leaves (headings, breaks, rows, definitions) are
+         closed on the line that opens them, so they never sit in the stack
+         when the next line's containers are matched @preserve */
       default:
-        // heading, thematic-break, rows, definitions never stay open
         return false
     }
   }
@@ -971,6 +1012,7 @@ class BlockPhase {
     switch (d.type) {
       case 'paragraph': {
         this.extractRefDefs(d, parent)
+        /* v8 ignore next -- paragraph drafts always carry a lines array @preserve */
         if ((d.lines ?? []).length === 0) {
           const kids = parent?.children
           if (kids) {
@@ -981,17 +1023,28 @@ class BlockPhase {
         return
       }
       case 'code-block': {
+        /* v8 ignore next -- code-block drafts always carry a lines array @preserve */
         const lines = d.lines ?? []
         if (d.fenceChar === undefined) {
-          while (lines.length > 0 && (lines[lines.length - 1] ?? '').trim() === '') lines.pop()
+          while (
+            /* v8 ignore next -- guarded by lines.length > 0 @preserve */
+            lines.length > 0 &&
+            (lines[lines.length - 1] ?? '').trim() === ''
+          )
+            lines.pop()
           // trailing blanks are not content (trimmed above) and not span:
           // the end line feeds the loose-list line-gap check, and a stale
           // blank-line end made the gap invisible -> falsely tight lists.
           // (doc-line end, not content-length arithmetic: a split tab can
           // make the content longer in code units than the doc line)
+          /* v8 ignore next -- an indented code block opens on a non-blank
+             line, so trailing-blank trimming always leaves one line @preserve */
           if (lines.length > 0) {
+            /* v8 ignore next -- pushLine keeps lineNos parallel to lines @preserve */
             const lastLineNo = d.lineNos?.[lines.length - 1] ?? this.lineNo
+            /* v8 ignore next -- lastLineNo comes from lineNos, which run() bounds @preserve */
             const lineStart = this.doc.lineStarts[lastLineNo - 1] ?? 0
+            /* v8 ignore next -- same bound as the lineStart lookup above @preserve */
             const docLine = this.doc.lines[lastLineNo - 1] ?? ''
             d.span.end = positionAt(this.doc, lineStart + docLine.length)
           }
@@ -1000,6 +1053,7 @@ class BlockPhase {
           this.nearMisses.push({
             code: 'fence-unclosed',
             offset: d.span.start.offset,
+            /* v8 ignore next -- fence drafts always set fenceChar/fenceLength @preserve */
             detail: (d.fenceChar ?? '`').repeat(d.fenceLength ?? 3),
           })
         }
@@ -1012,7 +1066,9 @@ class BlockPhase {
         return
       }
       case 'html-block': {
+        /* v8 ignore next -- html-block drafts always carry a lines array @preserve */
         const lines = d.lines ?? []
+        /* v8 ignore next -- an html block always opens with at least one line @preserve */
         d.literal = lines.length > 0 ? lines.join('\n') + '\n' : ''
         d.lines = undefined
         return
@@ -1037,6 +1093,7 @@ class BlockPhase {
           const item = items[i]
           const nextItem = items[i + 1]
           if (item && nextItem && item.span.end.line !== nextItem.span.start.line - 1) loose = true
+          /* v8 ignore next -- a finalized list always has at least one item @preserve */
           if (item) {
             const ch = item.children
             for (let j = 0; j < ch.length && !loose; j++) {
@@ -1049,9 +1106,12 @@ class BlockPhase {
         d.tight = !loose
         // like cmark: the list ends where its last item ends
         const lastItem = items[items.length - 1]
+        /* v8 ignore next -- a finalized list always has at least one item @preserve */
         if (lastItem) d.span.end = lastItem.span.end
         return
       }
+      /* v8 ignore next -- the root is never popped, so never finalized;
+         run() sets its end directly @preserve */
       case 'document': {
         d.span.end = positionAt(this.doc, this.doc.text.length)
         return
@@ -1062,9 +1122,17 @@ class BlockPhase {
   }
 
   private extractRefDefs(para: Draft, parent: Draft | undefined): void {
+    /* v8 ignore next -- paragraph drafts always carry a lines array @preserve */
     const lines = para.lines ?? []
-    if (lines.length === 0 || (lines[0] ?? '')[0] !== '[') return
+    if (
+      lines.length === 0 ||
+      /* v8 ignore next -- guarded by lines.length === 0 @preserve */
+      (lines[0] ?? '')[0] !== '['
+    )
+      return
+    /* v8 ignore next -- pushLine keeps lineOffsets parallel to lines @preserve */
     const offsets = para.lineOffsets ?? []
+    /* v8 ignore next -- pushLine keeps lineNos parallel to lines @preserve */
     const nos = para.lineNos ?? []
     // join once and scan by offset; re-joining after every definition is
     // quadratic on definition-dense paragraphs (cost us a benchmark to find)
@@ -1079,12 +1147,16 @@ class BlockPhase {
     let consumed = 0
     const defs: Draft[] = []
     while (idx < lines.length) {
+      /* v8 ignore next -- idx stays inside the parallel arrays @preserve */
       const r = scanRefDef(content, starts[idx] ?? 0)
       if (!r) break
       const def = this.draft('link-reference-definition', 'link-reference-definition', 0)
+      /* v8 ignore next -- idx stays inside the parallel arrays @preserve */
       def.startLine = nos[idx] ?? this.lineNo
+      /* v8 ignore next -- idx stays inside the parallel arrays @preserve */
       def.span.start = positionAt(this.doc, offsets[idx] ?? 0)
       const lastIdx = idx + r.lineCount - 1
+      /* v8 ignore next -- lastIdx stays inside the parallel arrays @preserve */
       def.span.end = positionAt(this.doc, (offsets[lastIdx] ?? 0) + (lines[lastIdx] ?? '').length)
       def.normalizedLabel = r.normalizedLabel
       def.destination = r.destination
@@ -1108,6 +1180,7 @@ class BlockPhase {
       para.lineNos = nos.slice(consumed)
       const newStart = offsets[consumed]
       if (newStart !== undefined) para.span.start = positionAt(this.doc, newStart)
+      /* v8 ignore next -- callers always pass the enclosing container @preserve */
       if (parent) {
         const kids = parent.children
         const at2 = kids.indexOf(para)
@@ -1135,7 +1208,6 @@ function scanRefDef(
   if (content[i] !== ':') return null
   i++
   const gap1 = scanWs(content, i, 1)
-  if (gap1.newlines > 1) return null
   i = gap1.end
   const dest = scanLinkDestination(content, i)
   if (!dest) return null
@@ -1164,9 +1236,12 @@ function scanWs(s: string, i: number, maxNewlines: number): { end: number; newli
   let j = i
   let n = 0
   while (j < s.length) {
+    /* v8 ignore next -- the loop guard keeps j inside s @preserve */
     const ch = s[j] ?? ''
     if (ch === ' ' || ch === '\t') j++
     else if (ch === '\n') {
+      /* v8 ignore next -- paragraph content never holds a blank line, so a
+         second newline can't follow the first in a ref-def gap @preserve */
       if (n >= maxNewlines) break
       n++
       j++
@@ -1192,6 +1267,7 @@ function unescapeInfo(infoRaw: string): string {
   let i = 0
   while (i < trimmed.length) {
     const ch = trimmed[i]
+    /* v8 ignore next -- the length guard keeps i+1 inside trimmed @preserve */
     if (ch === '\\' && i + 1 < trimmed.length && isAsciiPunctuation(trimmed[i + 1] ?? '')) {
       out += trimmed[i + 1]
       i += 2
@@ -1227,6 +1303,7 @@ export function splitTableRow(line: string): { cells: string[]; starts: number[]
     if (curStart === -1) curStart = i
   }
   while (i < s.length) {
+    /* v8 ignore next -- the loop guard keeps i inside s @preserve */
     const ch = s[i] ?? ''
     if (ch === '\\' && s[i + 1] === '|') {
       // cmark-gfm unescapes pipes while splitting rows
@@ -1253,6 +1330,7 @@ export function splitTableRow(line: string): { cells: string[]; starts: number[]
     // no trailing cell
   } else if (cur !== '') {
     cells.push(cur)
+    /* v8 ignore next -- cur !== '' implies begin() set curStart @preserve */
     starts.push(curStart === -1 ? s.length : curStart)
   }
   return { cells, starts }

@@ -265,8 +265,9 @@ export function childNodes(node: MdNode): readonly MdNode[] {
     case 'soft-break':
     case 'hard-break':
       return []
+    /* v8 ignore next -- exhaustiveness: adding a node type without updating
+       this switch is a build error, so the default is unreachable @preserve */
     default: {
-      // exhaustiveness: adding a node type without updating this switch is a build error
       const unreachable: never = node
       return unreachable
     }

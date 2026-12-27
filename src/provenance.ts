@@ -107,7 +107,9 @@ export function reasonNote(reason: string | undefined): string | undefined {
 export function describeEvent(event: TraceEvent): string {
   const note = reasonNote(event.reason)
   if (event.verdict === 'accepted') {
-    return `${event.construct} accepted${event.reason ? ` (${note ?? event.reason})` : ''}`
+    /* v8 ignore next -- a truthy reason always yields a note from reasonNote @preserve */
+    const why = event.reason ? ` (${note ?? event.reason})` : ''
+    return `${event.construct} accepted${why}`
   }
   return `${event.construct} rejected${note ? `: ${note}` : ''}`
 }

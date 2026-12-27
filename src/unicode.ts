@@ -10,6 +10,7 @@ function inRanges(ranges: ReadonlyArray<readonly [number, number]>, cp: number):
   while (lo <= hi) {
     const mid = (lo + hi) >> 1
     const r = ranges[mid]
+    /* v8 ignore next -- binary search keeps mid inside the table @preserve */
     if (r === undefined) return false
     if (cp < r[0]) hi = mid - 1
     else if (cp > r[1]) lo = mid + 1
@@ -64,10 +65,14 @@ export function foldCase(cp: number): string {
   while (lo <= hi) {
     const mid = (lo + hi) >> 1
     const entry = caseFoldOverrides[mid]
+    /* v8 ignore next -- binary search keeps mid inside the table @preserve */
     if (!entry) break
     if (cp < entry[0]) hi = mid - 1
     else if (cp > entry[0]) lo = mid + 1
-    else return entry[1] ?? ''
+    else {
+      /* v8 ignore next -- every generated override maps to a non-empty string @preserve */
+      return entry[1] ?? ''
+    }
   }
   return String.fromCodePoint(cp).toLowerCase()
 }

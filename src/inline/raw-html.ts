@@ -40,8 +40,10 @@ class GapScanner {
 }
 
 function scanTagName(text: string, i: number): number {
+  /* v8 ignore next -- the i guard short-circuits before the ?? arm @preserve */
   if (i >= text.length || !isAsciiLetter(text[i] ?? '')) return -1
   i++
+  /* v8 ignore next -- the loop guard keeps i inside the text @preserve */
   while (i < text.length && isTagNameChar(text[i] ?? '')) i++
   return i
 }
@@ -49,6 +51,7 @@ function scanTagName(text: string, i: number): number {
 function scanOpenTag(text: string, start: number): number {
   // start is at '<'; name begins at start+1
   let i = scanTagName(text, start + 1)
+  /* v8 ignore next -- scanHtmlTag already checked the name letter @preserve */
   if (i === -1) return -1
   for (;;) {
     const gap = new GapScanner(text, i)
@@ -65,6 +68,7 @@ function scanOpenTag(text: string, start: number): number {
     const nch = text[j] ?? ''
     if (!(isAsciiLetter(nch) || nch === '_' || nch === ':')) return -1
     let k = j + 1
+    /* v8 ignore next -- the loop guard keeps k inside the text @preserve */
     while (k < text.length && isAttrNameChar(text[k] ?? '')) k++
     i = k
     // optional value spec
@@ -85,6 +89,7 @@ function scanOpenTag(text: string, start: number): number {
         let u = v
         let ok = false
         while (u < text.length) {
+          /* v8 ignore next -- the loop guard keeps u inside the text @preserve */
           const c = text[u] ?? ''
           if (
             c === ' ' ||
@@ -110,6 +115,7 @@ function scanOpenTag(text: string, start: number): number {
 }
 
 function scanClosingTag(text: string, start: number): number {
+  /* v8 ignore next -- scanHtmlTag only routes '/' here @preserve */
   if (text[start + 1] !== '/') return -1
   const i = scanTagName(text, start + 2)
   if (i === -1) return -1
@@ -137,6 +143,7 @@ export function scanHtmlTag(text: string, start: number): number {
     }
     if (ch === '!') {
       // declaration: <! letter ... >
+      /* v8 ignore next -- the length guard short-circuits before the ?? arm @preserve */
       if (text.length > start + 2 && isAsciiLetter(text[start + 2] ?? '')) {
         const close = text.indexOf('>', start + 2)
         return close === -1 ? -1 : close + 1

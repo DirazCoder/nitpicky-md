@@ -19,6 +19,7 @@ function unescape(s: string): string {
   let i = 0
   while (i < s.length) {
     const ch = s[i]
+    /* v8 ignore next -- the length guard keeps i+1 inside the string @preserve */
     if (ch === '\\' && i + 1 < s.length && isAsciiPunctuation(s[i + 1] ?? '')) {
       out += s[i + 1]
       i += 2
@@ -44,9 +45,11 @@ export function scanLinkDestination(s: string, i: number): Scan | null {
     let j = i + 1
     let raw = ''
     while (j < s.length) {
+      /* v8 ignore next -- the loop guard keeps j inside the string @preserve */
       const ch = s[j] ?? ''
       if (ch === '>') return { value: unescape(raw), end: j + 1, raw: s.slice(i, j + 1) }
       if (ch === '\n' || ch === '<') return null
+      /* v8 ignore next -- the length guard keeps j+1 inside the string @preserve */
       if (ch === '\\' && j + 1 < s.length && isAsciiPunctuation(s[j + 1] ?? '')) {
         raw += s.slice(j, j + 2)
         j += 2
@@ -62,8 +65,10 @@ export function scanLinkDestination(s: string, i: number): Scan | null {
   let depth = 0
   let raw = ''
   while (j < s.length) {
+    /* v8 ignore next -- the loop guard keeps j inside the string @preserve */
     const ch = s[j] ?? ''
     const cp = codePointAt(s, j)
+    /* v8 ignore next -- the length guard keeps j+1 inside the string @preserve */
     if (ch === '\\' && j + 1 < s.length && isAsciiPunctuation(s[j + 1] ?? '')) {
       raw += s.slice(j, j + 2)
       j += 2
@@ -98,8 +103,10 @@ export function scanLinkTitle(s: string, i: number): Scan | null {
   let j = i + 1
   let raw = ''
   while (j < s.length) {
+    /* v8 ignore next -- the loop guard keeps j inside the string @preserve */
     const ch = s[j] ?? ''
     if (ch === close) return { value: unescape(raw), end: j + 1, raw: s.slice(i, j + 1) }
+    /* v8 ignore next -- the length guard keeps j+1 inside the string @preserve */
     if (ch === '\\' && j + 1 < s.length && isAsciiPunctuation(s[j + 1] ?? '')) {
       raw += s.slice(j, j + 2)
       j += 2
@@ -116,6 +123,7 @@ export function scanLinkLabel(s: string, i: number): { raw: string; end: number 
   if (s[i] !== '[') return null
   let j = i + 1
   while (j < s.length) {
+    /* v8 ignore next -- the loop guard keeps j inside the string @preserve */
     const ch = s[j] ?? ''
     if (ch === '\\') {
       j += 2
